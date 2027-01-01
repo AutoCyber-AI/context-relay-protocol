@@ -346,6 +346,22 @@ def stitch_outputs(
             if echo_pos > 0:
                 trimmed.append(removed[:echo_pos])
             continuation = continuation[echo_pos + echo_len:]
+            # BUG FIX (live-found, WASA report generation): the echo
+            # boundary is content-matched (LCS / semantic word-overlap),
+            # not necessarily a clean whitespace boundary. Trimming it can
+            # leave prior ending directly against continuation's next
+            # character with zero separator, e.g. prior "...in the target
+            # system." + continuation (after its echoed lead-in sentence
+            # was removed) "and reaper_create_attack failed..." fuses into
+            # "...target system.and reaper_create_attack failed..." in the
+            # final report. Normalize the join the same way the no-echo
+            # bridge branch below already does: strip both sides and
+            # guarantee at least one separating space/newline so two
+            # words are never fused together.
+            prior = prior.rstrip()
+            continuation = continuation.lstrip()
+            if prior and continuation and not prior[-1].isspace() and not continuation[:1].isspace():
+                continuation = _build_bridge(boundary_type) + continuation
     else:
         # No-echo fallback: insert bridge
         bridge = _build_bridge(boundary_type)

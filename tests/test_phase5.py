@@ -4,6 +4,8 @@
 
 from __future__ import annotations
 
+import re
+
 import pytest
 
 from crp.extraction.types import Fact, FactEdge
@@ -405,6 +407,32 @@ class TestStitchOutputs:
         result = stitch_outputs("Open bracket (here", "and close bracket) done.")
         # Brackets should be balanced in final output
         assert isinstance(result.validation_warnings, list)
+
+    def test_echo_removal_never_fuses_words(self):
+        """Regression (live-found, WASA report generation): when echo
+        removal trims continuation's leading overlap with prior, the
+        content-matched boundary is not guaranteed to be a whitespace
+        boundary. Without a join separator, prior's last word can fuse
+        directly onto continuation's first word (e.g.
+        "...target system.and reaper_create_attack failed..." - no space
+        after the period), corrupting every report/answer that needed a
+        continuation window. A separator must always appear between two
+        non-whitespace characters at the stitch point.
+        """
+        from crp.continuation.stitch import stitch_outputs
+
+        shared_tail = "here is a shared tail for echo detection purposes indeed"
+        prior = f"Initial analysis of the target system revealed nothing; {shared_tail}."
+        continuation = f"{shared_tail}.and additional analysis found nothing else of note."
+
+        result = stitch_outputs(prior, continuation)
+
+        assert result.echo_removed >= 20
+        # The exact fused artifact must never appear in the output.
+        assert "indeed.and" not in result.text
+        # Prior's final word and continuation's first real word must be
+        # separated by whitespace, not jammed together.
+        assert re.search(r"indeed\.\s+and additional", result.text)
 
 
 class TestStitchMany:
